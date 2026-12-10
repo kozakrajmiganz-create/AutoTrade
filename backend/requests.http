@@ -1,0 +1,95 @@
+### Kézi teszteléshez / bemutatáshoz: VS Code "REST Client" bővítmény
+### (minden kérés felett "Send Request" gomb). Előtte: npm run create-admin -- admin@autotrade.hu Admin1234 Admin
+@base = http://localhost:3000/api
+
+############ LÁTOGATÓ ############
+
+### Regisztráció
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Kiss Anna", "email": "anna@pelda.hu", "password": "Jelszo123" }
+
+### Bejelentkezés (felhasználó) – a tokent másold a lenti @token sorba
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "anna@pelda.hu", "password": "Jelszo123" }
+
+### Bejelentkezés (admin) – a tokent másold az @adminToken sorba
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin@autotrade.hu", "password": "Admin1234" }
+
+###
+@token = IDE_A_FELHASZNALO_TOKENJET
+@adminToken = IDE_AZ_ADMIN_TOKENJET
+
+### Hirdetések (szűrők: brandId, fuel, minPrice, maxPrice, q)
+GET {{base}}/cars?fuel=dizel&maxPrice=5000000
+
+### Hirdetés részletei
+GET {{base}}/cars/1
+
+### Márkák
+GET {{base}}/brands
+
+############ FELHASZNÁLÓ ############
+
+### Saját adatok
+GET {{base}}/auth/me
+Authorization: Bearer {{token}}
+
+### Jelszó módosítása
+PUT {{base}}/auth/password
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "oldPassword": "Jelszo123", "newPassword": "UjJelszo123" }
+
+### Hirdetés feladása
+POST {{base}}/cars
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "brandId": 1, "model": "A4", "year": 2015, "price": 4500000, "mileage": 180000, "fuel": "dizel", "description": "Szép állapot" }
+
+### Saját hirdetés módosítása
+PUT {{base}}/cars/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "brandId": 1, "model": "A4", "year": 2015, "price": 4200000, "mileage": 180000, "fuel": "dizel", "description": "Árcsökkentés!" }
+
+### Saját hirdetés törlése
+DELETE {{base}}/cars/1
+Authorization: Bearer {{token}}
+
+### Saját profil
+GET {{base}}/users/2
+Authorization: Bearer {{token}}
+
+### Saját profil módosítása
+PUT {{base}}/users/2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Kiss Anna Mária", "email": "anna@pelda.hu" }
+
+### Saját fiók törlése
+DELETE {{base}}/users/2
+Authorization: Bearer {{token}}
+
+############ ADMIN ############
+
+### Felhasználók listája
+GET {{base}}/users
+Authorization: Bearer {{adminToken}}
+
+### Új márka
+POST {{base}}/brands
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "Dacia" }

@@ -1,100 +1,45 @@
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import { userRepository } from "../Repositories/user-repositories.js";
+import { HttpError } from '../Utils/HttpError.js';
+import { requireString, requireEmail, requireInt } from '../Utils/validators.js';
+import { userRepository } from '../Repositories/user-repositories.js';
 
-export class HttpError extends Error {
-    constructor(status, message) {
-        super(message);
-        this.status = status;
-    }
+// Jogosultság: a saját adataidat kezelheted, az adminisztrátor bárkiét.
+function assertSelfOrAdmin(currentUser, targetId) {
+  if (currentUser.role !== 'admin' && currentUser.id !== targetId) {
+    throw new HttpError(403, 'Nincs jogosultságod ehhez a művelethez.');
+  }
 }
 
-const publicUser = (user) => {
-    const { jelszo_hash, ...rest } = user;
-    return rest;
-};
+export const userService = {
+  async list() {
+    return userRepository.findAll();
+  },
 
-export const authService = {
-    async register(body) {
-        const nev = String(body.nev ?? "").trim();
-        const email = String(body.email ?? "").trim().toLowerCase();
-        const jelszo = String(body.jelszo ?? "");
-        const telefon = String(body.telefon ?? "").trim();
-        // Alapértelmezett szerepkör: 'vasarlo', de engedélyezzük az 'elado'-t is, ha kiválasztja
-        const szerepkor = body.szerepkor === "elado" ? "elado" : "vasarlo";
+  async getById(currentUser, rawId) {
+    const id = requireInt(rawId, 'id', { min: 1 });
+    assertSelfOrAdmin(currentUser, id);
+    const user = userRepository.findById(id);
+    if (!user) throw new HttpError(404, 'A felhasználó nem található.');
+    return user;
+  },
 
-        console.log(`[REGISTER] Regisztrációs kísérlet: ${email} (${nev})`);
+  async update(currentUser, rawId, body = {}) {
+    const id = requireInt(rawId, 'id', { min: 1 });
+    assertSelfOrAdmin(currentUser, id);
+    if (!userRepository.findById(id)) throw new HttpError(404, 'A felhasználó nem található.');
 
-        if (!nev || !email || !jelszo) {
-            console.log(`[REGISTER HIBA] Hiányzó adatok: ${email}`);
-            throw new HttpError(400, "A név, email és jelszó megadása kötelező!");
-        }
+    const name = requireString(body.name, 'name', { min: 2, max: 100 });
+    const email = requireEmail(body.email);
 
-        if (jelszo.length < 4) {
-            throw new HttpError(400, "A jelszónak legalább 4 karakter hosszúnak kell lennie!");
-        }
+    const existing = userRepository.findByEmailWithPassword(email);
+    if (existing && existing.id !== id) {
+      throw new HttpError(409, 'Ez az e-mail cím már foglalt.');
+    }
+    return userRepository.update(id, { name, email });
+  },
 
-        const existing = userRepository.getUserByEmail(email);
-        if (existing) {
-            console.log(`[REGISTER HIBA] Már létező email cím: ${email}`);
-            throw new HttpError(409, "Ezzel az email címmel már regisztráltak!");
-        }
-
-        const jelszoHash = await bcrypt.hash(jelszo, 10);
-        const newId = userRepository.createUser({
-            nev,
-            email,
-            szerepkor,
-            telefon,
-            jelszoHash
-        });
-
-        const newUser = userRepository.getUserById(newId);
-        const token = jwt.sign(
-            { id: newUser.id, szerepkor: newUser.szerepkor },
-            process.env.JWT_SECRET,
-            { expiresIn: "1h", algorithm: "HS256" }
-        );
-
-        console.log(`[REGISTER SIKER] Új felhasználó létrehozva: ${email} (ID: ${newId}, Szerepkör: ${szerepkor})`);
-        return { token, user: publicUser(newUser) };
-    },
-
-    async login(body) {
-        const email = String(body.email ?? "").trim().toLowerCase();
-        const jelszo = String(body.jelszo ?? "");
-
-        console.log(`[LOGIN] Bejelentkezési kísérlet: ${email}`);
-
-        const user = userRepository.getUserByEmail(email);
-        if (!user) {
-            console.log(`[LOGIN HIBA] Nincs ilyen felhasználó az adatbázisban: ${email}`);
-            throw new HttpError(401, "Hibás email vagy jelszó");
-        }
-
-        const ok = user?.jelszo_hash && (await bcrypt.compare(jelszo, user.jelszo_hash));
-        if (!ok) {
-            console.log(`[LOGIN HIBA] Hibás jelszó ehhez az emailhez: ${email}`);
-            throw new HttpError(401, "Hibás email vagy jelszó");
-        }
-
-        const token = jwt.sign(
-            { id: user.id, szerepkor: user.szerepkor },
-            process.env.JWT_SECRET,
-            { expiresIn: "1h", algorithm: "HS256" }
-        );
-
-        console.log(`[LOGIN SIKER] Sikeres bejelentkezés: ${email} (ID: ${user.id}, Szerepkör: ${user.szerepkor})`);
-        return { token, user: publicUser(user) };
-    },
-
-    async me(id) {
-        console.log(`[ME] Saját profil adatok lekérése (User ID: ${id})`);
-        const user = userRepository.getUserById(id);
-        if (!user) {
-            console.log(`[ME HIBA] A felhasználó nem található (ID: ${id})`);
-            throw new HttpError(401, "A felhasználó nem található.");
-        }
-        return publicUser(user);
-    },
+  async remove(currentUser, rawId) {
+    const id = requireInt(rawId, 'id', { min: 1 });
+    assertSelfOrAdmin(currentUser, id);
+    if (!userRepository.remove(id)) throw new HttpError(404, 'A felhasználó nem található.');
+  },
 };

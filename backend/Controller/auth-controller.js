@@ -1,47 +1,26 @@
-import jwt from "jsonwebtoken";
-import { authService, HttpError } from "../Services/user-services.js";
-
-export function requireAuth(req, res, next) {
-    const authHeader = req.headers.authorization || "";
-    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
-
-    if (!token) {
-        return res.status(401).json({ message: "Hiányzó token" });
-    }
-
-    try {
-        const secret = process.env.JWT_SECRET || "titkos_kulcs_123";
-        req.user = jwt.verify(token, secret);
-        next();
-    } catch {
-        return res.status(401).json({ message: "Érvénytelen vagy lejárt token" });
-    }
-}
+// CONTROLLER réteg: HTTP <-> Service "fordító".
+// Kiveszi a kérésből (req) az adatot, meghívja a service-t, és megformálja a választ (res).
+// try/catch nem kell: Express 5-ben az async függvény hibája automatikusan
+// a központi hibakezelőhöz (Middleware/error-handler.js) kerül.
+import { authService } from '../Services/auth-services.js';
 
 export const authController = {
-    async login(req, res) {
-        try {
-            const result = await authService.login(req.body);
-            return res.json(result);
-        } catch (err) {
-            if (err instanceof HttpError) {
-                return res.status(err.status).json({ message: err.message });
-            }
-            console.error(err);
-            return res.status(500).json({ message: "Szerver hiba" });
-        }
-    },
+  async register(req, res) {
+    const result = await authService.register(req.body);
+    res.status(201).json(result); // 201 Created
+  },
 
-    async me(req, res) {
-        try {
-            const user = await authService.me(req.user.id);
-            return res.json(user);
-        } catch (err) {
-            if (err instanceof HttpError) {
-                return res.status(err.status).json({ message: err.message });
-            }
-            console.error(err);
-            return res.status(500).json({ message: "Szerver hiba" });
-        }
-    }
+  async login(req, res) {
+    const result = await authService.login(req.body);
+    res.json(result); // 200 OK
+  },
+
+  async me(req, res) {
+    res.json(await authService.me(req.user.id));
+  },
+
+  async changePassword(req, res) {
+    await authService.changePassword(req.user.id, req.body);
+    res.status(204).end(); // 204 No Content
+  },
 };
