@@ -1,4 +1,4 @@
-# AutoTrade API teszt – Cheatsheet
+# UserStory
 
 Gyorsreferencia az `api-teszt.http` fájlhoz · REST Client · 84 kérés, 15 végpont
 

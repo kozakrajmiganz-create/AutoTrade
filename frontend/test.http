@@ -82,7 +82,7 @@ Content-Type: application/json
 POST {{base}}/auth/register
 Content-Type: application/json
 
-{ "name": "Ügyes Ügyfél", "email": "ugyes@pelda.hu", "password": "Jelszo123", "role": "admin" }
+{ "name": "Varga tamas", "email": "tamas@pelda.hu", "password": "Jelszo123", "role": "admin" }
 
 ### Bejelentkezés (Anna) → 200 { token, user }
 # @name loginAnna
