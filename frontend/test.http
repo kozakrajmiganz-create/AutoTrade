@@ -1,0 +1,491 @@
+###############################################################################
+#  AutoTrade API – az összes végpont kézi ellenőrzése
+#
+#  Használat:
+#   1. VS Code / Antigravity bővítmény: "REST Client" (Huachao Mao)
+#   2. A backend fusson:  npm run dev
+#   3. Legyen admin:      node create-admin.js admin@autotrade.hu Admin1234 Admin
+#   4. A kéréseket FENTRŐL LEFELÉ, SORBAN küldd el (minden kérés felett
+#      "Send Request"). A tokeneket és az id-ket a fájl magától kiveszi
+#      a korábbi válaszokból, nem kell semmit kézzel másolni.
+#
+#  Minden kérés felett ott van, milyen státuszkódot KELL kapnod.
+#  Újrafuttatáskor a regisztrációk 409-et adnak (már léteznek) – ez is helyes,
+#  a bejelentkezések ettől még működnek.
+###############################################################################
+
+@base = http://localhost:3000/api
+
+# A korábbi válaszokból kiolvasott értékek (a megfelelő kérés elküldése után töltődnek ki)
+@annaToken  = {{loginAnna.response.body.$.token}}
+@annaId     = {{loginAnna.response.body.$.user.id}}
+@belaToken  = {{loginBela.response.body.$.token}}
+@belaId     = {{loginBela.response.body.$.user.id}}
+@adminToken = {{loginAdmin.response.body.$.token}}
+@annaCarId  = {{createAnnaCar.response.body.$.id}}
+@belaCarId  = {{createBelaCar.response.body.$.id}}
+@tomiToken  = {{loginTomi.response.body.$.token}}
+@tomiId     = {{loginTomi.response.body.$.user.id}}
+@tomiCarId  = {{createTomiCar.response.body.$.id}}
+@idaId      = {{registerIda.response.body.$.user.id}}
+
+
+###############################################################################
+#  0. ÁLLAPOT
+###############################################################################
+
+### Szerver él? → 200 { "status": "ok" }
+GET {{base}}/health
+
+
+###############################################################################
+#  1. LÁTOGATÓ – PROFIL
+###############################################################################
+
+### Regisztráció (Anna) → 201 { token, user }   (újrafuttatáskor 409)
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Kiss Anna", "email": "anna@pelda.hu", "password": "Jelszo123" }
+
+### Regisztráció (Béla) → 201   (újrafuttatáskor 409)
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Nagy Béla", "email": "bela@pelda.hu", "password": "Jelszo123" }
+
+### HIBA: foglalt e-mail (kis-nagybetűtől függetlenül) → 409
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Kiss Anna", "email": "ANNA@pelda.hu", "password": "Jelszo123" }
+
+### HIBA: túl rövid jelszó (7 karakter) → 400
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Rövid Jelszó", "email": "rovid@pelda.hu", "password": "1234567" }
+
+### HIBA: hibás e-mail → 400
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Rossz Email", "email": "nem-email", "password": "Jelszo123" }
+
+### HIBA: túl rövid név → 400
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "A", "email": "a@pelda.hu", "password": "Jelszo123" }
+
+### Regisztrációval nem lehet admint csinálni → 201, de "role": "user"  (újrafuttatáskor 409)
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Ügyes Ügyfél", "email": "ugyes@pelda.hu", "password": "Jelszo123", "role": "admin" }
+
+### Bejelentkezés (Anna) → 200 { token, user }
+# @name loginAnna
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "anna@pelda.hu", "password": "Jelszo123" }
+
+### Bejelentkezés (Béla) → 200
+# @name loginBela
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "bela@pelda.hu", "password": "Jelszo123" }
+
+### Bejelentkezés (Admin) → 200, "role": "admin"
+# @name loginAdmin
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "admin@autotrade.hu", "password": "Admin1234" }
+
+### HIBA: rossz jelszó → 401 "Hibás e-mail cím vagy jelszó."
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "anna@pelda.hu", "password": "rosszjelszo" }
+
+### HIBA: nem létező e-mail → 401, UGYANAZ az üzenet, mint fent
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "senki@pelda.hu", "password": "rosszjelszo" }
+
+### HIBA: hibás JSON → 400 "Hibás JSON formátum."
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "anna@pelda.hu", "password": 
+
+### Márkák lekérdezése → 200, 10 márka ábécérendben
+GET {{base}}/brands
+
+
+###############################################################################
+#  2. FELHASZNÁLÓ – PROFIL (Anna és Béla)
+###############################################################################
+
+### Saját adatok → 200 (jelszó-hash nélkül)
+GET {{base}}/auth/me
+Authorization: Bearer {{annaToken}}
+
+### HIBA: saját adatok token nélkül → 401
+GET {{base}}/auth/me
+
+### HIBA: hamis token → 401
+GET {{base}}/auth/me
+Authorization: Bearer ez.egy.hamis.token
+
+### Hirdetés feladása (Anna) → 201, "seller": "Kiss Anna"
+# @name createAnnaCar
+POST {{base}}/cars
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "brandId": 1, "model": "A4", "year": 2015, "price": 4500000, "mileage": 180000, "fuel": "dizel", "description": "Szép állapot" }
+
+### Hirdetés feladása (Béla) → 201
+# @name createBelaCar
+POST {{base}}/cars
+Authorization: Bearer {{belaToken}}
+Content-Type: application/json
+
+{ "brandId": 2, "model": "320d", "year": 2012, "price": 2900000, "mileage": 240000, "fuel": "benzin" }
+
+### HIBA: hirdetés bejelentkezés nélkül → 401
+POST {{base}}/cars
+Content-Type: application/json
+
+{ "brandId": 1, "model": "A4", "year": 2015, "price": 4500000, "mileage": 180000, "fuel": "dizel" }
+
+### HIBA: rossz üzemanyag → 400
+POST {{base}}/cars
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "brandId": 1, "model": "A4", "year": 2015, "price": 4500000, "mileage": 180000, "fuel": "gőz" }
+
+### HIBA: nem létező márka → 400
+POST {{base}}/cars
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "brandId": 9999, "model": "A4", "year": 2015, "price": 4500000, "mileage": 180000, "fuel": "dizel" }
+
+### HIBA: üres ár (nem lehet 0-nak venni!) → 400
+POST {{base}}/cars
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "brandId": 1, "model": "A4", "year": 2015, "price": "", "mileage": 180000, "fuel": "dizel" }
+
+### HIBA: túl régi évjárat → 400
+POST {{base}}/cars
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "brandId": 1, "model": "A4", "year": 1800, "price": 4500000, "mileage": 180000, "fuel": "dizel" }
+
+### Hirdetések listája (bejelentkezés nélkül is) → 200, márka- és eladónévvel
+GET {{base}}/cars
+
+### Szűrés: üzemanyag → 200, csak dízel
+GET {{base}}/cars?fuel=dizel
+
+### Szűrés: márka → 200, csak Audi (brandId=1)
+GET {{base}}/cars?brandId=1
+
+### Szűrés: ártartomány → 200
+GET {{base}}/cars?minPrice=3000000&maxPrice=5000000
+
+### Keresés modellnévre → 200
+GET {{base}}/cars?q=a4
+
+### Keresés márkanévre → 200
+GET {{base}}/cars?q=bmw
+
+### Szűrők kombinálva → 200
+GET {{base}}/cars?fuel=dizel&maxPrice=5000000&q=audi
+
+### HIBA: rossz szűrő → 400
+GET {{base}}/cars?fuel=gőz
+
+### HIBA: nem szám ár szűrő → 400
+GET {{base}}/cars?minPrice=abc
+
+### Hirdetés részletei → 200
+GET {{base}}/cars/{{annaCarId}}
+
+### HIBA: nem létező hirdetés → 404
+GET {{base}}/cars/99999
+
+### HIBA: hibás id → 400
+GET {{base}}/cars/abc
+
+### Saját hirdetés módosítása (Anna) → 200, új ár
+PUT {{base}}/cars/{{annaCarId}}
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "brandId": 1, "model": "A4", "year": 2015, "price": 4200000, "mileage": 180000, "fuel": "dizel", "description": "Árcsökkentés!" }
+
+### HIBA: más hirdetésének módosítása (Anna → Béla autója) → 403
+PUT {{base}}/cars/{{belaCarId}}
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "brandId": 2, "model": "320d", "year": 2012, "price": 1, "mileage": 240000, "fuel": "benzin" }
+
+### HIBA: nem létező hirdetés módosítása → 404
+PUT {{base}}/cars/99999
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "brandId": 1, "model": "A4", "year": 2015, "price": 4200000, "mileage": 180000, "fuel": "dizel" }
+
+### HIBA: más hirdetésének törlése (Anna → Béla autója) → 403
+DELETE {{base}}/cars/{{belaCarId}}
+Authorization: Bearer {{annaToken}}
+
+### Saját profil megtekintése → 200
+GET {{base}}/users/{{annaId}}
+Authorization: Bearer {{annaToken}}
+
+### HIBA: más profiljának megtekintése → 403
+GET {{base}}/users/{{belaId}}
+Authorization: Bearer {{annaToken}}
+
+### Saját profil módosítása → 200 (a saját e-mail maradhat)
+PUT {{base}}/users/{{annaId}}
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "name": "Kiss Anna Mária", "email": "anna@pelda.hu" }
+
+### HIBA: foglalt e-mailre módosítás → 409
+PUT {{base}}/users/{{annaId}}
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "name": "Kiss Anna", "email": "bela@pelda.hu" }
+
+### HIBA: más profiljának módosítása → 403
+PUT {{base}}/users/{{belaId}}
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "name": "Feltört Béla", "email": "bela@pelda.hu" }
+
+### HIBA: jelszócsere rossz régi jelszóval → 401
+PUT {{base}}/auth/password
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "oldPassword": "rosszjelszo", "newPassword": "UjJelszo123" }
+
+### HIBA: jelszócsere túl rövid új jelszóval → 400
+PUT {{base}}/auth/password
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "oldPassword": "Jelszo123", "newPassword": "123" }
+
+### Jelszócsere → 204 (üres válasz)
+PUT {{base}}/auth/password
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "oldPassword": "Jelszo123", "newPassword": "UjJelszo123" }
+
+### Belépés a RÉGI jelszóval → 401
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "anna@pelda.hu", "password": "Jelszo123" }
+
+### Belépés az ÚJ jelszóval → 200
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "anna@pelda.hu", "password": "UjJelszo123" }
+
+### Jelszó visszaállítása, hogy a fájl újra lefuttatható legyen → 204
+PUT {{base}}/auth/password
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "oldPassword": "UjJelszo123", "newPassword": "Jelszo123" }
+
+### HIBA: más fiókjának törlése → 403
+DELETE {{base}}/users/{{belaId}}
+Authorization: Bearer {{annaToken}}
+
+
+###############################################################################
+#  3. FIÓK TÖRLÉSE – egy külön, eldobható felhasználóval (Tomi)
+###############################################################################
+
+### Regisztráció (Tomi) → 201   (újrafuttatáskor 201 is, mert a végén töröljük)
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Törlendő Tamás", "email": "tomi@pelda.hu", "password": "Jelszo123" }
+
+### Bejelentkezés (Tomi) → 200
+# @name loginTomi
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "tomi@pelda.hu", "password": "Jelszo123" }
+
+### Tomi hirdetést ad fel → 201
+# @name createTomiCar
+POST {{base}}/cars
+Authorization: Bearer {{tomiToken}}
+Content-Type: application/json
+
+{ "brandId": 3, "model": "Focus", "year": 2018, "price": 3200000, "mileage": 95000, "fuel": "benzin" }
+
+### Saját fiók törlése (Tomi) → 204
+DELETE {{base}}/users/{{tomiId}}
+Authorization: Bearer {{tomiToken}}
+
+### Tomi hirdetése is törlődött (CASCADE) → 404
+GET {{base}}/cars/{{tomiCarId}}
+
+### Tomi régi tokenje már nem működik → 401
+GET {{base}}/auth/me
+Authorization: Bearer {{tomiToken}}
+
+### Törölt fiók nem adhat fel hirdetést → 401 (nem 500!)
+POST {{base}}/cars
+Authorization: Bearer {{tomiToken}}
+Content-Type: application/json
+
+{ "brandId": 3, "model": "Focus", "year": 2018, "price": 3200000, "mileage": 95000, "fuel": "benzin" }
+
+
+###############################################################################
+#  4. ADMIN – PROFIL
+###############################################################################
+
+### Admin saját adatai → 200, "role": "admin"
+GET {{base}}/auth/me
+Authorization: Bearer {{adminToken}}
+
+### Felhasználók listája (admin) → 200, jelszó-hash nélkül
+GET {{base}}/users
+Authorization: Bearer {{adminToken}}
+
+### HIBA: felhasználók listája sima felhasználóként → 403
+GET {{base}}/users
+Authorization: Bearer {{annaToken}}
+
+### HIBA: felhasználók listája bejelentkezés nélkül → 401
+GET {{base}}/users
+
+### Admin megtekint egy felhasználót → 200
+GET {{base}}/users/{{belaId}}
+Authorization: Bearer {{adminToken}}
+
+### HIBA: nem létező felhasználó → 404
+GET {{base}}/users/99999
+Authorization: Bearer {{adminToken}}
+
+### Admin módosít egy felhasználót → 200
+PUT {{base}}/users/{{belaId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "Nagy Béla Péter", "email": "bela@pelda.hu" }
+
+### Admin is adhat fel hirdetést → 201
+POST {{base}}/cars
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "brandId": 7, "model": "Golf", "year": 2019, "price": 5900000, "mileage": 60000, "fuel": "benzin" }
+
+### Admin bármely hirdetést módosíthat (Béla autója) → 200, a tulajdonos (user_id) nem változik
+PUT {{base}}/cars/{{belaCarId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "brandId": 2, "model": "320d", "year": 2012, "price": 2700000, "mileage": 240000, "fuel": "benzin", "description": "Moderálva" }
+
+### Új márka (admin) → 201   (újrafuttatáskor 409)
+POST {{base}}/brands
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "Dacia" }
+
+### HIBA: létező márka (kisbetűvel is) → 409
+POST {{base}}/brands
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "dacia" }
+
+### HIBA: üres márkanév → 400
+POST {{base}}/brands
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "" }
+
+### HIBA: új márka sima felhasználóként → 403
+POST {{base}}/brands
+Authorization: Bearer {{annaToken}}
+Content-Type: application/json
+
+{ "name": "Lada" }
+
+### HIBA: új márka bejelentkezés nélkül → 401
+POST {{base}}/brands
+Content-Type: application/json
+
+{ "name": "Lada" }
+
+### Márkák újra → 200, most már a Dacia is benne van
+GET {{base}}/brands
+
+### Eldobható felhasználó az admin-törléshez (Ida) → 201   (újrafuttatáskor is 201, mert töröljük)
+# @name registerIda
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Ideiglenes Ida", "email": "ida@pelda.hu", "password": "Jelszo123" }
+
+### Admin töröl egy felhasználót (Ida) → 204
+DELETE {{base}}/users/{{idaId}}
+Authorization: Bearer {{adminToken}}
+
+### A törölt felhasználó → 404
+GET {{base}}/users/{{idaId}}
+Authorization: Bearer {{adminToken}}
+
+
+###############################################################################
+#  5. TÖRLÉSEK A VÉGÉN (hogy a fenti kérések addig is működjenek)
+###############################################################################
+
+### Saját hirdetés törlése (Anna) → 204
+DELETE {{base}}/cars/{{annaCarId}}
+Authorization: Bearer {{annaToken}}
+
+### A törölt hirdetés → 404
+GET {{base}}/cars/{{annaCarId}}
+
+### Admin bármely hirdetést törölhet (Béla autója) → 204
+DELETE {{base}}/cars/{{belaCarId}}
+Authorization: Bearer {{adminToken}}
+
+### HIBA: nem létező végpont → 404
+GET {{base}}/nincs-ilyen
