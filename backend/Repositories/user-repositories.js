@@ -3,39 +3,51 @@
 import { db } from '../db.js';
 
 // A jelszó-hash-t SOHA nem adjuk vissza a publikus lekérdezésekben.
-const PUBLIC_COLUMNS = 'id, name, email, role, created_at';
+const PUBLIC_COLUMNS = `
+  id, nev, nev AS name, email, szerepkor, szerepkor AS role,
+  telefon, varos, letrehozva, letrehozva AS created_at
+`;
 
 export const userRepository = {
   findAll() {
-    return db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM users ORDER BY id`).all();
+    return db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM felhasznalo ORDER BY id`).all();
   },
 
   findById(id) {
-    return db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE id = ?`).get(id);
+    return db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM felhasznalo WHERE id = ?`).get(id);
   },
 
   // Bejelentkezéshez kell a hash is, ezért itt minden oszlopot lekérünk.
   findByEmailWithPassword(email) {
-    return db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    return db.prepare(`
+      SELECT id, nev, nev AS name, email, jelszo_hash, jelszo_hash AS password_hash,
+             szerepkor, szerepkor AS role, telefon, varos, letrehozva, letrehozva AS created_at
+      FROM felhasznalo
+      WHERE email = ?
+    `).get(email);
   },
 
-  create({ name, email, passwordHash, role = 'user' }) {
+  create({ name, email, passwordHash, role = 'user', phone = null, city = null }) {
     const info = db
-      .prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)')
-      .run(name, email, passwordHash, role);
+      .prepare('INSERT INTO felhasznalo (nev, email, jelszo_hash, szerepkor, telefon, varos) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(name, email, passwordHash, role, phone, city);
     return this.findById(info.lastInsertRowid);
   },
 
-  update(id, { name, email }) {
-    db.prepare('UPDATE users SET name = ?, email = ? WHERE id = ?').run(name, email, id);
+  update(id, { name, email, phone, city, role }) {
+    db.prepare(`
+      UPDATE felhasznalo
+      SET nev = ?, email = ?, telefon = ?, varos = ?, szerepkor = ?
+      WHERE id = ?
+    `).run(name, email, phone, city, role, id);
     return this.findById(id);
   },
 
   updatePassword(id, passwordHash) {
-    return db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, id).changes > 0;
+    return db.prepare('UPDATE felhasznalo SET jelszo_hash = ? WHERE id = ?').run(passwordHash, id).changes > 0;
   },
 
   remove(id) {
-    return db.prepare('DELETE FROM users WHERE id = ?').run(id).changes > 0;
+    return db.prepare('DELETE FROM felhasznalo WHERE id = ?').run(id).changes > 0;
   },
 };

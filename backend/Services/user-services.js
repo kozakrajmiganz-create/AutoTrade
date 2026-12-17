@@ -1,5 +1,5 @@
 import { HttpError } from '../Utils/HttpError.js';
-import { requireString, requireEmail, requireInt } from '../Utils/validators.js';
+import { requireString, optionalString, requireEmail, requireInt, requireOneOf } from '../Utils/validators.js';
 import { userRepository } from '../Repositories/user-repositories.js';
 
 // Jogosultság: a saját adataidat kezelheted, az adminisztrátor bárkiét.
@@ -25,16 +25,37 @@ export const userService = {
   async update(currentUser, rawId, body = {}) {
     const id = requireInt(rawId, 'id', { min: 1 });
     assertSelfOrAdmin(currentUser, id);
-    if (!userRepository.findById(id)) throw new HttpError(404, 'A felhasználó nem található.');
+    const existingUser = userRepository.findById(id);
+    if (!existingUser) throw new HttpError(404, 'A felhasználó nem található.');
 
-    const name = requireString(body.name, 'name', { min: 2, max: 100 });
-    const email = requireEmail(body.email);
+    const rawName = body.nev ?? body.name;
+    const name = rawName !== undefined
+      ? requireString(rawName, body.nev !== undefined ? 'nev' : 'name', { min: 2, max: 100 })
+      : existingUser.nev;
 
-    const existing = userRepository.findByEmailWithPassword(email);
-    if (existing && existing.id !== id) {
+    const email = body.email !== undefined
+      ? requireEmail(body.email)
+      : existingUser.email;
+
+    const phone = body.telefon !== undefined
+      ? optionalString(body.telefon, 'telefon', { max: 20 })
+      : existingUser.telefon;
+
+    const city = body.varos !== undefined
+      ? optionalString(body.varos, 'varos', { max: 40 })
+      : existingUser.varos;
+
+    // Csak admin módosíthat szerepkört, sima user kérésében figyelmen kívül hagyjuk.
+    const rawRole = body.szerepkor ?? body.role;
+    const role = (currentUser.role === 'admin' && rawRole !== undefined)
+      ? requireOneOf(rawRole, 'szerepkor', ['user', 'admin'])
+      : existingUser.szerepkor;
+
+    const emailOwner = userRepository.findByEmailWithPassword(email);
+    if (emailOwner && emailOwner.id !== id) {
       throw new HttpError(409, 'Ez az e-mail cím már foglalt.');
     }
-    return userRepository.update(id, { name, email });
+    return userRepository.update(id, { name, email, phone, city, role });
   },
 
   async remove(currentUser, rawId) {

@@ -16,7 +16,11 @@ export function errorHandler(err, req, res, next) {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ message: 'Hibás JSON formátum.' });
   }
-  // 3. Túl nagy kérés (alapból 100 kB a határ)
+  // 3. Adatbázis egyediségi hiba (biztonsági háló)
+  if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+    return res.status(409).json({ message: 'Már létező egyedi érték az adatbázisban.' });
+  }
+  // 4. Túl nagy kérés (alapból 100 kB a határ)
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ message: 'Túl nagy a kérés törzse.' });
   }

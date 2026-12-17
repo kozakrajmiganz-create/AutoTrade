@@ -4,36 +4,43 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 import { HttpError } from '../Utils/HttpError.js';
-import { requireString, requireEmail, requirePassword } from '../Utils/validators.js';
+import { requireString, optionalString, requireEmail, requirePassword } from '../Utils/validators.js';
 import { userRepository } from '../Repositories/user-repositories.js';
 
 const SALT_ROUNDS = 10;
 
 function createToken(user) {
   // A tokenbe csak azt tesszük, ami az azonosításhoz kell. Jelszót SOHA!
-  return jwt.sign({ id: user.id, role: user.role }, config.jwtSecret, {
+  return jwt.sign({ id: user.id, role: user.szerepkor ?? user.role }, config.jwtSecret, {
     expiresIn: config.jwtExpiresIn,
   });
 }
 
 export const authService = {
   async register(body = {}) {
-    const name = requireString(body.name, 'name', { min: 2, max: 100 });
+    const rawName = body.nev ?? body.name;
+    const rawPassword = body.jelszo ?? body.password;
+
+    const name = requireString(rawName, body.nev !== undefined ? 'nev' : 'name', { min: 2, max: 100 });
     const email = requireEmail(body.email);
-    const password = requirePassword(body.password);
+    const password = requirePassword(rawPassword, body.jelszo !== undefined ? 'jelszo' : 'password');
+    const phone = optionalString(body.telefon, 'telefon', { max: 20 });
+    const city = optionalString(body.varos, 'varos', { max: 40 });
 
     if (userRepository.findByEmailWithPassword(email)) {
       throw new HttpError(409, 'Ezzel az e-mail címmel már van regisztráció.');
     }
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
-    const user = userRepository.create({ name, email, passwordHash });
+    // Biztonság: a kliens által küldött szerepkört figyelmen kívül hagyjuk, mindig 'user'.
+    const user = userRepository.create({ name, email, passwordHash, role: 'user', phone, city });
     return { token: createToken(user), user };
   },
 
   async login(body = {}) {
     const email = requireEmail(body.email);
-    const password = requirePassword(body.password, 'password', { min: 1 });
+    const rawPassword = body.jelszo ?? body.password;
+    const password = requirePassword(rawPassword, body.jelszo !== undefined ? 'jelszo' : 'password', { min: 1 });
 
     const row = userRepository.findByEmailWithPassword(email);
     // Ugyanazt az üzenetet adjuk rossz e-mailre és rossz jelszóra is,
@@ -42,7 +49,7 @@ export const authService = {
       throw new HttpError(401, 'Hibás e-mail cím vagy jelszó.');
     }
 
-    const { password_hash, ...user } = row; // a hash-t kivesszük a válaszból
+    const { password_hash, jelszo_hash, ...user } = row; // a hash-t kivesszük a válaszból
     return { token: createToken(user), user };
   },
 
@@ -53,8 +60,11 @@ export const authService = {
   },
 
   async changePassword(userId, body = {}) {
-    const oldPassword = requirePassword(body.oldPassword, 'oldPassword', { min: 1 });
-    const newPassword = requirePassword(body.newPassword, 'newPassword');
+    const rawOld = body.regi_jelszo ?? body.oldPassword;
+    const rawNew = body.uj_jelszo ?? body.newPassword;
+
+    const oldPassword = requirePassword(rawOld, body.regi_jelszo !== undefined ? 'regi_jelszo' : 'oldPassword', { min: 1 });
+    const newPassword = requirePassword(rawNew, body.uj_jelszo !== undefined ? 'uj_jelszo' : 'newPassword');
 
     const user = userRepository.findById(userId);
     if (!user) throw new HttpError(404, 'A felhasználó nem található.');
