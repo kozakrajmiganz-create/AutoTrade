@@ -1,0 +1,24 @@
+#auth {
+    max-width: 360px;
+    margin: 24px 0;
+    font-family: system-ui, sans-serif;
+}
+
+#auth form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#auth input {
+    padding: 8px;
+}
+
+#auth button {
+    padding: 8px;
+    cursor: pointer;
+}
+
+#auth-message {
+    color: #dc2626;
+}

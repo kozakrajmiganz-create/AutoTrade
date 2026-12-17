@@ -1,0 +1,962 @@
+//@baseUrl = http://localhost:3000/api
+@baseUrl = http://195.199.213.243:3025/api
+@contentType = application/json
+
+// ============================================================================
+// 0. RENDSZER ÉS ALAPVETŐ HIBAKEZELÉS ELLENŐRZÉSE
+// ============================================================================
+
+// Meghívja a GET /api/health végpontot.
+// Kódban: közvetlenül visszatér egy 200 OK JSON objektummal, jelezve, hogy az Express szerver és az SQLite él.
+### 0.1 Szerver állapotellenőrzés (200)
+GET {{baseUrl}}/health
+
+// Olyan útvonalat hívunk, ami nincs definiálva a routes.js-ben.
+// Kódban: a legutolsó notFound middleware elkapja, és 500-as HTML hiba helyett 404 JSON-t ad.
+### 0.2 Nem létező végpont tesztelése (404)
+GET {{baseUrl}}/ez-az-utvonal-nem-letezik
+
+// Hibás (szintaktikailag rossz) JSON törzset küldünk.
+// Kódban: az express.json() + errorHandler elkapja a szintaktikai hibát és 400 Bad Request választ küld.
+### 0.3 Szintaktikailag hibás JSON küldése (400)
+POST {{baseUrl}}/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "hibas@json.hu",
+  "jelszo":
+}
+
+// ============================================================================
+// 1. LÁTOGATÓ – REGISZTRÁCIÓ ÉS BEJELENTKEZÉS (ÖSSZES VALIDÁCIÓ)
+// ============================================================================
+
+// Létrehozza az első tesztfelhasználót (Eladó).
+// Kódban: validálja a mezőket, bcrypt-tel (10-es salt) hasheli a jelszót, és a beküldött "szerepkor": "admin"
+// értéket figyelmen kívül hagyva 'user' szerepkörrel szúrja be a 'felhasznalo' táblába (201).
+### 1.1 Eladó regisztrációja - jogosultság-emelési kísérlet kivédése (201)
+# @name registerSeller
+POST {{baseUrl}}/auth/register
+Content-Type: {{contentType}}
+
+{
+  "nev": "Kovács János Eladó",
+  "email": "elado@autotrade.hu",
+  "jelszo": "Titok1234",
+  "telefon": "+36301112233",
+  "varos": "Zalaegerszeg",
+  "szerepkor": "admin"
+}
+
+// Létrehozza a második tesztfelhasználót (1. Vevő), aki majd ajánlatot tesz és vásárol (201).
+### 1.2 Első vevő regisztrációja (201)
+# @name registerBuyer1
+POST {{baseUrl}}/auth/register
+Content-Type: {{contentType}}
+
+{
+  "nev": "Nagy Anna Vevő",
+  "email": "vevo10@autotrade.hu",
+  "jelszo": "Titok1234",
+  "telefon": "+36304445566",
+  "varos": "Budapest"
+}
+
+// Létrehozza a harmadik tesztfelhasználót (2. Vevő), akivel teszteljük a versengő ajánlatok automatikus elutasítását (201).
+### 1.3 Második vevő regisztrációja (201)
+# @name registerBuyer2
+POST {{baseUrl}}/auth/register
+Content-Type: {{contentType}}
+
+{
+  "nev": "Szabó Péter Vevő",
+  "email": "vevo2@autotrade.hu",
+  "jelszo": "Titok1234",
+  "telefon": "+36307778899",
+  "varos": "Pécs"
+}
+
+// Kis- és nagybetűben eltérő, de azonos e-mail-címmel próbálunk regisztrálni.
+// Kódban/DB-ben: az 'email VARCHAR(60) UNIQUE COLLATE NOCASE' megszorítás miatt 409-et ad.
+### 1.4 Duplikált e-mail regisztráció kis/nagybetű eltéréssel (409)
+POST {{baseUrl}}/auth/register
+Content-Type: {{contentType}}
+
+{
+  "nev": "Klón Felhasználó",
+  "email": "ELADO@AUTOTRADE.HU",
+  "jelszo": "Titok1234"
+}
+
+// Túl rövid (1 karakteres) névvel próbálunk regisztrálni.
+// Kódban: a trim().length < 2 ellenőrzés megfogja az SQL futtatása előtt -> 400.
+### 1.5 Hibás regisztráció - túl rövid név (400)
+POST {{baseUrl}}/auth/register
+Content-Type: {{contentType}}
+
+{
+  "nev": "A",
+  "email": "rovidnev@autotrade.hu",
+  "jelszo": "Titok1234"
+}
+
+// Érvénytelen e-mail formátum (@ és domain nélkül).
+// Kódban: a reguláris kifejezés (regex) ellenőrzés elutasítja -> 400.
+### 1.6 Hibás regisztráció - érvénytelen e-mail formátum (400)
+POST {{baseUrl}}/auth/register
+Content-Type: {{contentType}}
+
+{
+  "nev": "Hibás Email",
+  "email": "ez-nem-email-cim",
+  "jelszo": "Titok1234"
+}
+
+// 8 karakternél rövidebb jelszó megadása.
+// Kódban: a jelszo.length < 8 feltétel miatt 400 Bad Request választ ad.
+### 1.7 Hibás regisztráció - túl rövid jelszó (400)
+POST {{baseUrl}}/auth/register
+Content-Type: {{contentType}}
+
+{
+  "nev": "Rövid Jelszó",
+  "email": "rovidjelszo@autotrade.hu",
+  "jelszo": "123"
+}
+
+// Hiányzó kötelező mezők (üres törzs).
+// Kódban: az első validációs lépésnél elbukik -> 400.
+### 1.8 Hibás regisztráció - üres kérés törzs (400)
+POST {{baseUrl}}/auth/register
+Content-Type: {{contentType}}
+
+{}
+
+// Eladó bejelentkezése: bcrypt.compare ellenőrzi a jelszót, majd aláír egy JWT tokent (200).
+### 1.9 Eladó bejelentkezése (200)
+# @name loginSeller
+POST {{baseUrl}}/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "elado@autotrade.hu",
+  "jelszo": "Titok1234"
+}
+
+// Első vevő bejelentkezése (200).
+### 1.10 Első vevő bejelentkezése (200)
+# @name loginBuyer1
+POST {{baseUrl}}/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "vevo1@autotrade.hu",
+  "jelszo": "Titok1234"
+}
+
+// Második vevő bejelentkezése (200).
+### 1.11 Második vevő bejelentkezése (200)
+# @name loginBuyer2
+POST {{baseUrl}}/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "vevo2@autotrade.hu",
+  "jelszo": "Titok1234"
+}
+
+// A szerver indulásakor automatikusan létrehozott admin fiókkal lépünk be (200).
+### 1.12 Admin bejelentkezése (200)
+# @name loginAdmin
+POST {{baseUrl}}/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "admin@autotrade.hu",
+  "jelszo": "Admin1234"
+}
+
+// Rossz jelszó megadása létező e-mailhez -> 401.
+### 1.13 Hibás belépés - rossz jelszó (401)
+POST {{baseUrl}}/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "elado@autotrade.hu",
+  "jelszo": "HelytelenJelszo99"
+}
+
+// Nem létező e-mail-címmel próbálunk belépni.
+// Kódban: biztonsági okból ugyanazt a 401-es hibaüzenetet adja, mint rossz jelszónál.
+### 1.14 Hibás belépés - nem létező e-mail (401)
+POST {{baseUrl}}/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "nincsilyen@autotrade.hu",
+  "jelszo": "Titok1234"
+}
+
+// Hiányzó jelszó mező belépéskor (400).
+### 1.15 Hibás belépés - hiányzó jelszó (400)
+POST {{baseUrl}}/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "elado@autotrade.hu"
+}
+
+// Változók kimentése a bejelentkezési válaszokból a további tesztekhez
+@sellerToken = {{loginSeller.response.body.token}}
+@buyer1Token = {{loginBuyer1.response.body.token}}
+@buyer2Token = {{loginBuyer2.response.body.token}}
+@adminToken = {{loginAdmin.response.body.token}}
+
+@sellerId = {{loginSeller.response.body.user.id}}
+@buyer1Id = {{loginBuyer1.response.body.user.id}}
+@buyer2Id = {{loginBuyer2.response.body.user.id}}
+
+// ============================================================================
+// 2. MÁRKÁK ÉS MODELLEK (LÁTOGATÓ + ADMIN MŰVELETEK)
+// ============================================================================
+
+// Lekérdezi a 'marka' táblát ábécérendben (ORDER BY nev ASC) (200).
+### 2.1 Összes márka lekérdezése (200)
+GET {{baseUrl}}/brands
+
+// Lekérdezi a 2-es ID-jú márka (BMW) modelljeit a 'modell' táblából (200).
+### 2.2 Adott márka modelljeinek lekérdezése (200)
+GET {{baseUrl}}/brands/2/models
+
+// Érvénytelen (nem szám) márka ID megadása -> 400.
+### 2.3 Márka modelljei - érvénytelen ID formátum (400)
+GET {{baseUrl}}/brands/abc/models
+
+// Nem létező márka ID lekérdezése -> 404 Not Found.
+### 2.4 Márka modelljei - nem létező márka (404)
+GET {{baseUrl}}/brands/99999/models
+
+// Összes modell lekérdezése JOIN-nal összekapcsolva a márkanévvel (200).
+### 2.5 Összes modell lekérdezése (200)
+GET {{baseUrl}}/models
+
+// Sima felhasználó próbál új márkát felvenni -> 403.
+### 2.6 Új márka felvétele sima felhasználóként - tiltott (403)
+POST {{baseUrl}}/brands
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "nev": "Porsche"
+}
+
+// Vendég (token nélkül) próbál új márkát felvenni -> 401.
+### 2.7 Új márka felvétele bejelentkezés nélkül - tiltott (401)
+POST {{baseUrl}}/brands
+Content-Type: {{contentType}}
+
+{
+  "nev": "Porsche"
+}
+
+// Admin új márkát vesz fel a 'marka' táblába (201).
+### 2.8 Új márka felvétele adminként (201)
+# @name createBrand
+POST {{baseUrl}}/brands
+Authorization: Bearer {{adminToken}}
+Content-Type: {{contentType}}
+
+{
+  "nev": "Mazda"
+}
+
+@newBrandId = {{createBrand.response.body.id}}
+
+// Admin ugyanazt a márkanevet próbálja felvenni (kisbetűvel) -> 409.
+### 2.9 Duplikált márka felvétele adminként (409)
+POST {{baseUrl}}/brands
+Authorization: Bearer {{adminToken}}
+Content-Type: {{contentType}}
+
+{
+  "nev": "mazda"
+}
+
+// Admin üres névvel próbál márkát felvenni -> 400.
+### 2.10 Üres márkanév felvétele adminként (400)
+POST {{baseUrl}}/brands
+Authorization: Bearer {{adminToken}}
+Content-Type: {{contentType}}
+
+{
+  "nev": "   "
+}
+
+// Sima felhasználó próbál új modellt felvenni -> 403.
+### 2.11 Új modell felvétele sima felhasználóként - tiltott (403)
+POST {{baseUrl}}/models
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "marka_id": {{newBrandId}},
+  "nev": "MX-5"
+}
+
+// Admin új modellt köt az imént létrehozott Mazda márkához (201).
+### 2.12 Új modell felvétele adminként (201)
+# @name createModel
+POST {{baseUrl}}/models
+Authorization: Bearer {{adminToken}}
+Content-Type: {{contentType}}
+
+{
+  "marka_id": {{newBrandId}},
+  "nev": "CX-5"
+}
+
+@newModelId = {{createModel.response.body.id}}
+
+// Ugyanazon márkán belül duplikált modellnév -> 409.
+### 2.13 Duplikált modell felvétele ugyanazon márkán belül (409)
+POST {{baseUrl}}/models
+Authorization: Bearer {{adminToken}}
+Content-Type: {{contentType}}
+
+{
+  "marka_id": {{newBrandId}},
+  "nev": "cx-5"
+}
+
+// Nem létező marka_id megadása modell létrehozásakor -> 404.
+### 2.14 Modell felvétele nem létező márkához (404)
+POST {{baseUrl}}/models
+Authorization: Bearer {{adminToken}}
+Content-Type: {{contentType}}
+
+{
+  "marka_id": 99999,
+  "nev": "Valami"
+}
+
+// ============================================================================
+// 3. FELHASZNÁLÓI PROFIL ÉS JELSZÓ KEZELÉSE
+// ============================================================================
+
+// Token nélküli kérés védett végpontra -> 401.
+### 3.1 Saját profil lekérdezése token nélkül (401)
+GET {{baseUrl}}/auth/me
+
+// Hamisított/érvénytelen JWT token küldése -> 401.
+### 3.2 Saját profil lekérdezése hibás tokennel (401)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer ez.egy.ervenytelen.token
+
+// Érvényes tokennel visszaadja a bejelentkezett felhasználó adatait jelszo_hash nélkül (200).
+### 3.3 Saját profil lekérdezése érvényes tokennel (200)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{sellerToken}}
+
+// Összes felhasználó lekérdezése vendégként -> 401.
+### 3.8 Összes felhasználó lekérdezése vendégként (401)
+GET {{baseUrl}}/users
+
+// Összes felhasználó lekérdezése sima userként -> 403.
+### 3.9 Összes felhasználó lekérdezése sima felhasználóként (403)
+GET {{baseUrl}}/users
+Authorization: Bearer {{sellerToken}}
+
+// Összes felhasználó lekérdezése adminként -> 200 (jelszo_hash egyiknél sincs benne!).
+### 3.10 Összes felhasználó lekérdezése adminként (200)
+GET {{baseUrl}}/users
+Authorization: Bearer {{adminToken}}
+
+// Saját profil lekérdezése ID alapján -> 200.
+### 3.11 Saját profil lekérdezése ID alapján (200)
+GET {{baseUrl}}/users/{{sellerId}}
+Authorization: Bearer {{sellerToken}}
+
+// Más felhasználó profiljának lekérdezése sima userként -> 403.
+### 3.12 Más profiljának lekérdezése sima felhasználóként (403)
+GET {{baseUrl}}/users/{{buyer1Id}}
+Authorization: Bearer {{sellerToken}}
+
+// Admin bármely felhasználó profilját megtekintheti -> 200.
+### 3.13 Más profiljának lekérdezése adminként (200)
+GET {{baseUrl}}/users/{{buyer1Id}}
+Authorization: Bearer {{adminToken}}
+
+// Érvénytelen ID formátum -> 400.
+### 3.14 Felhasználó lekérdezése érvénytelen ID-val (400)
+GET {{baseUrl}}/users/nem-szam
+Authorization: Bearer {{adminToken}}
+
+// Nem létező felhasználó lekérdezése adminként -> 404.
+### 3.15 Nem létező felhasználó lekérdezése adminként (404)
+GET {{baseUrl}}/users/99999
+Authorization: Bearer {{adminToken}}
+
+// ============================================================================
+// 4. AUTÓHIRDETÉSEK LÉTREHOZÁSA, LISTÁZÁSA ÉS SZŰRÉSE
+// ============================================================================
+
+// Hirdetés feladása bejelentkezés nélkül -> 401.
+### 4.1 Hirdetés feladása token nélkül (401)
+POST {{baseUrl}}/cars
+Content-Type: {{contentType}}
+
+{
+  "modell_id": 4,
+  "uzemanyag": "dizel",
+  "evjarat": 2019,
+  "ar": 6500000
+}
+
+// Kötelező mezők (pl. ar, evjarat) kihagyása -> 400.
+### 4.2 Hirdetés feladása hiányzó kötelező mezőkkel (400)
+POST {{baseUrl}}/cars
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "modell_id": 4,
+  "uzemanyag": "dizel"
+}
+
+// Negatív ár megadása -> 400.
+### 4.3 Hirdetés feladása negatív árral (400)
+POST {{baseUrl}}/cars
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "modell_id": 4,
+  "uzemanyag": "dizel",
+  "evjarat": 2019,
+  "ar": -100000
+}
+
+// 1900 előtti évjárat megadása -> 400.
+### 4.4 Hirdetés feladása irreális évjárattal (400)
+POST {{baseUrl}}/cars
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "modell_id": 4,
+  "uzemanyag": "dizel",
+  "evjarat": 1850,
+  "ar": 5000000
+}
+
+// Érvénytelen üzemanyag enum érték megadása -> 400.
+### 4.5 Hirdetés feladása érvénytelen üzemanyagtípussal (400)
+POST {{baseUrl}}/cars
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "modell_id": 4,
+  "uzemanyag": "kerozin",
+  "evjarat": 2019,
+  "ar": 5000000
+}
+
+// Nem létező modell_id megadása -> 400.
+### 4.6 Hirdetés feladása nem létező modell_id-val (400)
+POST {{baseUrl}}/cars
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "modell_id": 99999,
+  "uzemanyag": "benzin",
+  "evjarat": 2020,
+  "ar": 5000000
+}
+
+// 1. tesztautó létrehozása (BMW 320d) - ezt majd kiemeljük és ajánlaton keresztül eladjuk (201).
+### 4.7 Első autóhirdetés feladása (BMW 320d) (201)
+# @name createCar1
+POST {{baseUrl}}/cars
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "alvazszam": "WBA3D31050J111111",
+  "modell_id": 4,
+  "kategoria": "sedan",
+  "uzemanyag": "dizel",
+  "valto": "automata",
+  "szin": "fekete",
+  "allapot": "megkimelt",
+  "evjarat": 2018,
+  "ar": 6490000,
+  "km_ora": 142000,
+  "teljesitmeny": 140,
+  "hengerurtartalom": 1995,
+  "leiras": "Végig vezetett szervizkönyves, garázsban tartott BMW 320d.",
+  "kep": "https://example.com"
+}
+
+@car1Id = {{createCar1.response.body.id}}
+
+// Duplikált alvázszámmal próbálunk új hirdetést feladni -> UNIQUE megszorítás miatt 409.
+### 4.8 Hirdetés feladása duplikált alvázszámmal (409)
+POST {{baseUrl}}/cars
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "alvazszam": "WBA3D31050J111111",
+  "modell_id": 4,
+  "uzemanyag": "dizel",
+  "evjarat": 2019,
+  "ar": 7000000
+}
+
+// 2. tesztautó létrehozása (Mazda CX-5, az admin által felvett új modellből) - közvetlen vásárláshoz (201).
+### 4.9 Második autóhirdetés feladása (Mazda CX-5) (201)
+# @name createCar2
+POST {{baseUrl}}/cars
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "alvazszam": "JMZKF6W7A00222222",
+  "modell_id": {{newModelId}},
+  "kategoria": "terepjaro",
+  "uzemanyag": "benzin",
+  "valto": "manualis",
+  "szin": "piros",
+  "allapot": "ujszeru",
+  "evjarat": 2021,
+  "ar": 8900000,
+  "km_ora": 48000,
+  "teljesitmeny": 121,
+  "hengerurtartalom": 1998,
+  "leiras": "Első tulajdonostól, sérülésmentes Soul Red Mazda CX-5."
+}
+
+@car2Id = {{createCar2.response.body.id}}
+
+// 3. tesztautó létrehozása (Audi A4) - későbbi admin törlés teszteléséhez (201).
+### 4.10 Harmadik autóhirdetés feladása (Audi A4) (201)
+# @name createCar3
+POST {{baseUrl}}/cars
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "alvazszam": "WAUZZZ8K9DA333333",
+  "modell_id": 1,
+  "kategoria": "kombi",
+  "uzemanyag": "dizel",
+  "valto": "automata",
+  "szin": "szurke",
+  "allapot": "normal",
+  "evjarat": 2016,
+  "ar": 4800000,
+  "km_ora": 210000
+}
+
+@car3Id = {{createCar3.response.body.id}}
+
+// Aktív hirdetések listázása bejelentkezés nélkül (200).
+### 4.11 Összes aktív hirdetés lekérdezése (200)
+GET {{baseUrl}}/cars
+
+// Szűrés üzemanyagra, évjáratra és maximum árra (200).
+### 4.12 Hirdetések szűrése - dízel, 2017-től, max 7 millió Ft (200)
+GET {{baseUrl}}/cars?fuel=dizel&minYear=2017&maxPrice=7000000
+
+// Szabadszavas keresés ('q' paraméter) márka- vagy modellnévre (200).
+### 4.13 Hirdetések szabadszavas keresése (Mazda) (200)
+GET {{baseUrl}}/cars?q=Mazda
+
+// Szűrés kategóriára és váltóra (200).
+### 4.14 Hirdetések szűrése kategóriára és váltóra (200)
+GET {{baseUrl}}/cars?category=terepjaro&transmission=manualis
+
+// Hibás szűrőparaméter (nem szám a minPrice helyén) -> 400.
+### 4.15 Hibás szűrés - nem numerikus minPrice (400)
+GET {{baseUrl}}/cars?minPrice=olcso
+
+// Hibás szűrőparaméter (ismeretlen üzemanyag) -> 400.
+### 4.16 Hibás szűrés - ismeretlen üzemanyag (400)
+GET {{baseUrl}}/cars?fuel=hidrogen
+
+// Egy hirdetés részletes adatlapjának lekérdezése (200).
+### 4.17 Hirdetés részleteinek lekérdezése (200)
+GET {{baseUrl}}/cars/{{car1Id}}
+
+// Érvénytelen hirdetés ID formátum -> 400.
+### 4.18 Hirdetés részletei - érvénytelen ID (400)
+GET {{baseUrl}}/cars/hibas-id
+
+// Nem létező hirdetés lekérdezése -> 404.
+### 4.19 Hirdetés részletei - nem létező ID (404)
+GET {{baseUrl}}/cars/999999
+
+// ============================================================================
+// 5. HIRDETÉS KIEMELÉSE / BEFIZETÉSEK (FELTÖLTÉS TÁBLA)
+// ============================================================================
+
+// Kiemelés bejelentkezés nélkül -> 401.
+### 5.1 Kiemelés token nélkül (401)
+POST {{baseUrl}}/topups
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "osszeg": 4990
+}
+
+// Más felhasználó autójának kiemelése -> 403.
+### 5.2 Más felhasználó hirdetésének kiemelése - tiltott (403)
+POST {{baseUrl}}/topups
+Authorization: Bearer {{buyer1Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "osszeg": 4990
+}
+
+// Negatív összeggel történő kiemelés -> 400.
+### 5.3 Kiemelés negatív összeggel (400)
+POST {{baseUrl}}/topups
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "osszeg": -1000
+}
+
+// Nem létező autó kiemelése -> 404.
+### 5.4 Nem létező hirdetés kiemelése (404)
+POST {{baseUrl}}/topups
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": 999999,
+  "osszeg": 4990
+}
+
+// Eladó kiemeli az 1. autót (BMW 320d).
+// Kódban: tranzakcióban rögzít egy sort a 'feltoltes' táblában és átállítja az 'auto.kiemelt' mezőt 1-re (201).
+### 5.5 Saját hirdetés sikeres kiemelése (201)
+POST {{baseUrl}}/topups
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "osszeg": 4990
+}
+
+// Ellenőrizzük a listázást: a kiemelt BMW-nek (car1Id) a kiemeltek között elöl kell szerepelnie!
+### 5.6 Kiemelt hirdetés előresorolásának ellenőrzése (200)
+GET {{baseUrl}}/cars
+
+// Eladó lekérdezi a saját befizetési előzményeit -> 200.
+### 5.7 Saját befizetések lekérdezése (200)
+GET {{baseUrl}}/topups/my
+Authorization: Bearer {{sellerToken}}
+
+// ============================================================================
+// 6. VÉTELI AJÁNLATOK KÜLDÉSE ÉS KEZELÉSE (AJÁNLAT TÁBLA)
+// ============================================================================
+
+// Ajánlattétel token nélkül -> 401.
+### 6.1 Ajánlattétel bejelentkezés nélkül (401)
+POST {{baseUrl}}/offers
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "osszeg": 6000000
+}
+
+// Eladó a saját autójára próbál ajánlatot tenni -> 400.
+### 6.2 Ajánlattétel saját hirdetésre - tiltott (400)
+POST {{baseUrl}}/offers
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "osszeg": 6000000
+}
+
+// Negatív ajánlati összeg -> 400.
+### 6.3 Ajánlattétel negatív összeggel (400)
+POST {{baseUrl}}/offers
+Authorization: Bearer {{buyer1Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "osszeg": -500000
+}
+
+// Nem létező autóra történő ajánlattétel -> 404.
+### 6.4 Ajánlattétel nem létező hirdetésre (404)
+POST {{baseUrl}}/offers
+Authorization: Bearer {{buyer1Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": 999999,
+  "osszeg": 5000000
+}
+
+// 1. Vevő ajánlatot tesz a BMW-re (car1Id) -> 'fuggoben' státusszal létrejön (201).
+### 6.5 Első vevő ajánlatot tesz a BMW-re (201)
+# @name createOffer1
+POST {{baseUrl}}/offers
+Authorization: Bearer {{buyer1Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "osszeg": 5950000,
+  "uzenet": "Holnap megtekinteném és utalással fizetnék."
+}
+
+@offer1Id = {{createOffer1.response.body.id}}
+
+// 2. Vevő is ajánlatot tesz ugyanarra a BMW-re (car1Id) -> ez is 'fuggoben' státusszal létrejön (201).
+### 6.6 Második vevő is ajánlatot tesz ugyanarra a BMW-re (201)
+# @name createOffer2
+POST {{baseUrl}}/offers
+Authorization: Bearer {{buyer2Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "osszeg": 5800000,
+  "uzenet": "Készpénzben azonnal vinném."
+}
+
+@offer2Id = {{createOffer2.response.body.id}}
+
+// 2. Vevő ajánlatot tesz a Mazdára (car2Id) is, amit majd visszavon (201).
+### 6.7 Második vevő ajánlatot tesz a Mazdára (201)
+# @name createOffer3
+POST {{baseUrl}}/offers
+Authorization: Bearer {{buyer2Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car2Id}},
+  "osszeg": 8400000,
+  "uzenet": "Esetleg ennyiért eladó?"
+}
+
+@offer3Id = {{createOffer3.response.body.id}}
+
+// Első vevő lekérdezi a saját elküldött ajánlatait -> 200.
+### 6.8 Első vevő saját ajánlatainak lekérdezése (200)
+GET {{baseUrl}}/offers/my
+Authorization: Bearer {{buyer1Token}}
+
+// Idegen felhasználó (1. vevő) próbálja megnézni a Mazdára érkezett összes ajánlatot -> 403.
+### 6.9 Hirdetésre érkezett ajánlatok lekérdezése idegenként - tiltott (403)
+GET {{baseUrl}}/cars/{{car2Id}}/offers
+Authorization: Bearer {{buyer1Token}}
+
+// Eladó lekérdezi a BMW-re érkezett ajánlatokat -> mindkettőt látja (200).
+### 6.10 Eladó megtekinti a BMW-re érkezett ajánlatokat (200)
+GET {{baseUrl}}/cars/{{car1Id}}/offers
+Authorization: Bearer {{sellerToken}}
+
+// Admin bármely hirdetés ajánlatait megtekintheti (200).
+### 6.11 Admin megtekinti a BMW-re érkezett ajánlatokat (200)
+GET {{baseUrl}}/cars/{{car1Id}}/offers
+Authorization: Bearer {{adminToken}}
+
+// ============================================================================
+// 7. VÁSÁRLÁS LEZÁRÁSA (VÁSÁRLÁS TÁBLA + ÁLLAPOTVÁLTOZÁSOK)
+// ============================================================================
+
+// Vásárlás token nélkül -> 401.
+### 7.1 Vásárlás bejelentkezés nélkül (401)
+POST {{baseUrl}}/purchases
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "fizetesmod": "atutalas"
+}
+
+// Érvénytelen fizetési mód megadása -> 400.
+### 7.2 Vásárlás érvénytelen fizetési móddal (400)
+POST {{baseUrl}}/purchases
+Authorization: Bearer {{buyer1Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "fizetesmod": "kriptovaluta"
+}
+
+// Eladó a saját autóját próbálja megvenni -> 400.
+### 7.3 Saját autó megvásárlása - tiltott (400)
+POST {{baseUrl}}/purchases
+Authorization: Bearer {{sellerToken}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "fizetesmod": "keszpenz"
+}
+
+// Másik vevő (2. vevő) próbál vásárolni az 1. vevő elfogadott ajánlatával -> 400.
+### 7.4 Más vevő elfogadott ajánlatának felhasználása - tiltott (400)
+POST {{baseUrl}}/purchases
+Authorization: Bearer {{buyer2Token}}
+Content-Type: {{contentType}}
+
+{
+  "ajanlat_id": {{offer1Id}},
+  "auto_id": {{car1Id}},
+  "fizetesmod": "keszpenz"
+}
+
+// 1. Vevő lezárja a BMW (car1Id) vásárlását.
+// Kódban (tranzakció):
+//  1. beszúrja a 'vasarlas' rekordot,
+//  2. az 'auto.statusz'-t 'eladva'-ra állítja,
+//  3. a függőben lévő ajánlatokat (offer1Id, offer2Id) automatikusan 'elutasitva'-ra váltja (201).
+### 7.5 BMW megvásárlása (201)
+POST {{baseUrl}}/purchases
+Authorization: Bearer {{buyer1Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "fizetesmod": "atutalas",
+  "megjegyzes": "Adásvételi szerződés aláírva, vételár utalva."
+}
+
+// Ellenőrizzük a 2. vevő ajánlatait: az offer2Id státuszának most már 'elutasitva'-nak kell lennie!
+### 7.6 Második vevő ajánlatának automatikus elutasítása ellenőrzése (200)
+GET {{baseUrl}}/offers/my
+Authorization: Bearer {{buyer2Token}}
+
+// Ellenőrizzük az aktív hirdetéseket: az eladott BMW (car1Id) már nem jelenik meg a listában!
+### 7.7 Eladott autó eltűnése az aktív hirdetések közül (200)
+GET {{baseUrl}}/cars
+
+// A már eladott BMW újbóli megvásárlásának kísérlete -> 409 Conflict.
+### 7.8 Már eladott autó újbóli megvásárlása - tiltott (409)
+POST {{baseUrl}}/purchases
+Authorization: Bearer {{buyer2Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "fizetesmod": "keszpenz"
+}
+
+// Ajánlattétel egy már eladott autóra -> 400.
+### 7.9 Ajánlattétel már eladott autóra - tiltott (400)
+POST {{baseUrl}}/offers
+Authorization: Bearer {{buyer2Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car1Id}},
+  "osszeg": 6500000
+}
+
+// Közvetlen vásárlás előzetes ajánlat nélkül (ajanlat_id nélkül) a Mazdára (car2Id) -> 201.
+### 7.10 Közvetlen vásárlás ajánlat nélkül (Mazda CX-5) (201)
+POST {{baseUrl}}/purchases
+Authorization: Bearer {{buyer2Token}}
+Content-Type: {{contentType}}
+
+{
+  "auto_id": {{car2Id}},
+  "fizetesmod": "lizing",
+  "megjegyzes": "Listaáron, lízingre megvásárolva."
+}
+
+// 1. Vevő lekérdezi a saját vásárlásait (látja a BMW-t) -> 200.
+### 7.11 Első vevő vásárlásainak lekérdezése (200)
+GET {{baseUrl}}/purchases/my
+Authorization: Bearer {{buyer1Token}}
+
+// Eladó lekérdezi a saját eladásait (látja a BMW-t és a Mazdát is) -> 200.
+### 7.12 Eladó eladásainak lekérdezése (200)
+GET {{baseUrl}}/purchases/my
+Authorization: Bearer {{sellerToken}}
+
+// Admin lekérdezi a vásárlásokat -> 200.
+### 7.13 Admin lekérdezi a vásárlásokat (200)
+GET {{baseUrl}}/purchases/my
+Authorization: Bearer {{adminToken}}
+
+// ============================================================================
+// 8. TÖRLÉSEK ÉS TAKARÍTÁS (JOGOSULTSÁGOK + TOKEN ÉRVÉNYTELENÍTÉS)
+// ============================================================================
+
+// Más felhasználó (1. vevő) próbálja törölni az Audi (car3Id) hirdetést -> 403.
+### 8.1 Hirdetés törlése jogosulatlan felhasználóként (403)
+POST {{baseUrl}}/cars/{{car3Id}}/delete
+Authorization: Bearer {{buyer1Token}}
+
+// Nem létező hirdetés törlése adminként -> 404.
+### 8.2 Nem létező hirdetés törlése adminként (404)
+POST {{baseUrl}}/cars/999999/delete
+Authorization: Bearer {{adminToken}}
+
+// Admin törli az el nem adott Audi hirdetést (car3Id) -> 204 No Content.
+### 8.3 El nem adott hirdetés törlése adminként (204)
+POST {{baseUrl}}/cars/{{car3Id}}/delete
+Authorization: Bearer {{adminToken}}
+
+// Létrehozunk egy ideiglenes felhasználót a fióktörlés és a token-érvénytelenítés teszteléséhez (201).
+### 8.4 Ideiglenes felhasználó regisztrációja törlési teszthez (201)
+# @name registerTempUser
+POST {{baseUrl}}/auth/register
+Content-Type: {{contentType}}
+
+{
+  "nev": "Törlendő Felhasználó",
+  "email": "torlendo@autotrade.hu",
+  "jelszo": "Titok1234"
+}
+
+// Beléptetjük az ideiglenes felhasználót, hogy legyen érvényes JWT tokenje (200).
+### 8.5 Ideiglenes felhasználó belépése (200)
+# @name loginTempUser
+POST {{baseUrl}}/auth/login
+Content-Type: {{contentType}}
+
+{
+  "email": "torlendo@autotrade.hu",
+  "jelszo": "Titok1234"
+}
+
+@tempToken = {{loginTempUser.response.body.token}}
+@tempUserId = {{loginTempUser.response.body.user.id}}
+
+// Másik sima felhasználó próbálja törölni az ideiglenes fiókot -> 403.
+### 8.6 Más fiókjának törlése sima felhasználóként - tiltott (403)
+POST {{baseUrl}}/users/{{tempUserId}}/delete
+Authorization: Bearer {{buyer1Token}}
+
+// Az ideiglenes felhasználó törli a saját fiókját -> 204 No Content.
+### 8.7 Saját fiók törlése (204)
+POST {{baseUrl}}/users/{{tempUserId}}/delete
+Authorization: Bearer {{tempToken}}
+
+// Megpróbáljuk használni a már törölt fiók régi JWT tokenjét!
+// Kódban: az authenticate middleware ellenőrzi a DB-ben, hogy létezik-e még a user -> nem létezik -> 401!
+### 8.8 Törölt felhasználó tokenjének azonnali érvénytelenítése (401)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{tempToken}}
