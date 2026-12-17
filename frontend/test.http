@@ -1,5 +1,5 @@
 //@baseUrl = http://localhost:3000/api
-@baseUrl = http://195.199.213.143:3025/api
+@baseUrl = http://195.199.213.243:3025/api
 @contentType = application/json
 
 // ============================================================================
@@ -56,7 +56,7 @@ Content-Type: {{contentType}}
 
 {
   "nev": "Nagy Anna Vevő",
-  "email": "vevo1@autotrade.hu",
+  "email": "vevo10@autotrade.hu",
   "jelszo": "Titok1234",
   "telefon": "+36304445566",
   "varos": "Budapest"
