@@ -1,4 +1,5 @@
-@baseUrl = http://localhost:3000/api
+//@baseUrl = http://localhost:3000/api
+@baseUrl = http://195.199.213.143:3025/api
 @contentType = application/json
 
 // ============================================================================
@@ -356,50 +357,6 @@ Authorization: Bearer ez.egy.ervenytelen.token
 GET {{baseUrl}}/auth/me
 Authorization: Bearer {{sellerToken}}
 
-// Jelszócsere hibás régi jelszóval -> 401.
-### 3.4 Jelszó módosítása hibás régi jelszóval (401)
-PUT {{baseUrl}}/auth/password
-Authorization: Bearer {{buyer1Token}}
-Content-Type: {{contentType}}
-
-{
-  "regi_jelszo": "RosszRegiJelszo",
-  "uj_jelszo": "UjTitok5678"
-}
-
-// Jelszócsere túl rövid új jelszóval -> 400.
-### 3.5 Jelszó módosítása túl rövid új jelszóval (400)
-PUT {{baseUrl}}/auth/password
-Authorization: Bearer {{buyer1Token}}
-Content-Type: {{contentType}}
-
-{
-  "regi_jelszo": "Titok1234",
-  "uj_jelszo": "123"
-}
-
-// Sikeres jelszócsere -> 204 No Content.
-### 3.6 Jelszó sikeres módosítása (204)
-PUT {{baseUrl}}/auth/password
-Authorization: Bearer {{buyer1Token}}
-Content-Type: {{contentType}}
-
-{
-  "regi_jelszo": "Titok1234",
-  "uj_jelszo": "UjTitok5678"
-}
-
-// Visszaállítjuk a jelszót az eredetire, hogy egységes maradjon a tesztkörnyezet (204).
-### 3.7 Jelszó visszaállítása az eredetire (204)
-PUT {{baseUrl}}/auth/password
-Authorization: Bearer {{buyer1Token}}
-Content-Type: {{contentType}}
-
-{
-  "regi_jelszo": "UjTitok5678",
-  "uj_jelszo": "Titok1234"
-}
-
 // Összes felhasználó lekérdezése vendégként -> 401.
 ### 3.8 Összes felhasználó lekérdezése vendégként (401)
 GET {{baseUrl}}/users
@@ -439,51 +396,8 @@ Authorization: Bearer {{adminToken}}
 GET {{baseUrl}}/users/99999
 Authorization: Bearer {{adminToken}}
 
-// Saját profil módosítása (név és város frissítése, szerepkör módosítási kísérlet figyelmen kívül hagyása) -> 200.
-### 3.16 Saját profil módosítása (200)
-PUT {{baseUrl}}/users/{{sellerId}}
-Authorization: Bearer {{sellerToken}}
-Content-Type: {{contentType}}
-
-{
-  "nev": "Kovács János (Módosított)",
-  "varos": "Győr",
-  "szerepkor": "admin"
-}
-
-// Más profiljának módosítása sima userként -> 403.
-### 3.17 Más profiljának módosítása sima felhasználóként (403)
-PUT {{baseUrl}}/users/{{buyer1Id}}
-Authorization: Bearer {{sellerToken}}
-Content-Type: {{contentType}}
-
-{
-  "nev": "Feltört Név"
-}
-
-// Profil módosítása olyan e-mail-címre, amit már másik felhasználó használ -> 409.
-### 3.18 Profil módosítása foglalt e-mail-címre (409)
-PUT {{baseUrl}}/users/{{sellerId}}
-Authorization: Bearer {{sellerToken}}
-Content-Type: {{contentType}}
-
-{
-  "email": "vevo1@autotrade.hu"
-}
-
-// Admin módosítja bármely felhasználó adatait -> 200.
-### 3.19 Felhasználó adatainak módosítása adminként (200)
-PUT {{baseUrl}}/users/{{buyer2Id}}
-Authorization: Bearer {{adminToken}}
-Content-Type: {{contentType}}
-
-{
-  "varos": "Debrecen",
-  "szerepkor": "user"
-}
-
 // ============================================================================
-// 4. AUTÓHIRDETÉSEK LÉTREHOZÁSA, LISTÁZÁSA, SZŰRÉSE ÉS MÓDOSÍTÁSA
+// 4. AUTÓHIRDETÉSEK LÉTREHOZÁSA, LISTÁZÁSA ÉS SZŰRÉSE
 // ============================================================================
 
 // Hirdetés feladása bejelentkezés nélkül -> 401.
@@ -684,48 +598,6 @@ GET {{baseUrl}}/cars/hibas-id
 ### 4.19 Hirdetés részletei - nem létező ID (404)
 GET {{baseUrl}}/cars/999999
 
-// Tulajdonos módosítja a saját hirdetése árát és leírását -> 200.
-### 4.20 Saját hirdetés módosítása tulajdonosként (200)
-PUT {{baseUrl}}/cars/{{car1Id}}
-Authorization: Bearer {{sellerToken}}
-Content-Type: {{contentType}}
-
-{
-  "ar": 6250000,
-  "km_ora": 143000,
-  "leiras": "Árcsökkentés! Azonnal elvihető BMW 320d."
-}
-
-// Más felhasználó próbálja módosítani a hirdetést -> 403.
-### 4.21 Más hirdetésének módosítása jogosulatlanul (403)
-PUT {{baseUrl}}/cars/{{car1Id}}
-Authorization: Bearer {{buyer1Token}}
-Content-Type: {{contentType}}
-
-{
-  "ar": 1000
-}
-
-// Tulajdonos negatív árra próbálja módosítani a hirdetését -> 400.
-### 4.22 Saját hirdetés módosítása hibás (negatív) árral (400)
-PUT {{baseUrl}}/cars/{{car1Id}}
-Authorization: Bearer {{sellerToken}}
-Content-Type: {{contentType}}
-
-{
-  "ar": -500
-}
-
-// Admin módosítja bármelyik felhasználó hirdetését -> 200 (feltolto_id változatlan marad).
-### 4.23 Hirdetés módosítása adminként (200)
-PUT {{baseUrl}}/cars/{{car3Id}}
-Authorization: Bearer {{adminToken}}
-Content-Type: {{contentType}}
-
-{
-  "leiras": "Adminisztrátor által ellenőrzött hirdetés."
-}
-
 // ============================================================================
 // 5. HIRDETÉS KIEMELÉSE / BEFIZETÉSEK (FELTÖLTÉS TÁBLA)
 // ============================================================================
@@ -906,36 +778,6 @@ Authorization: Bearer {{sellerToken}}
 GET {{baseUrl}}/cars/{{car1Id}}/offers
 Authorization: Bearer {{adminToken}}
 
-// A vevő megpróbálja saját magának elfogadni a saját ajánlatát -> 403!
-### 6.12 Vevő megpróbálja elfogadni a saját ajánlatát - tiltott (403)
-PATCH {{baseUrl}}/offers/{{offer1Id}}
-Authorization: Bearer {{buyer1Token}}
-Content-Type: {{contentType}}
-
-{
-  "statusz": "elfogadva"
-}
-
-// A 2. vevő visszavonja a Mazdára tett függőben lévő ajánlatát -> 'visszavonva' (200).
-### 6.13 Vevő visszavonja saját függőben lévő ajánlatát (200)
-PATCH {{baseUrl}}/offers/{{offer3Id}}
-Authorization: Bearer {{buyer2Token}}
-Content-Type: {{contentType}}
-
-{
-  "statusz": "visszavonva"
-}
-
-// Az eladó elfogadja az 1. vevő BMW-re tett ajánlatát -> 'elfogadva' (200).
-### 6.14 Eladó elfogadja az első vevő ajánlatát (200)
-PATCH {{baseUrl}}/offers/{{offer1Id}}
-Authorization: Bearer {{sellerToken}}
-Content-Type: {{contentType}}
-
-{
-  "statusz": "elfogadva"
-}
-
 // ============================================================================
 // 7. VÁSÁRLÁS LEZÁRÁSA (VÁSÁRLÁS TÁBLA + ÁLLAPOTVÁLTOZÁSOK)
 // ============================================================================
@@ -984,18 +826,17 @@ Content-Type: {{contentType}}
   "fizetesmod": "keszpenz"
 }
 
-// 1. Vevő lezárja a BMW (car1Id) vásárlását az elfogadott ajánlatával.
+// 1. Vevő lezárja a BMW (car1Id) vásárlását.
 // Kódban (tranzakció):
 //  1. beszúrja a 'vasarlas' rekordot,
 //  2. az 'auto.statusz'-t 'eladva'-ra állítja,
-//  3. a 2. vevő függőben lévő ajánlatát (offer2Id) automatikusan 'elutasitva'-ra váltja (201).
-### 7.5 BMW megvásárlása az elfogadott ajánlat alapján (201)
+//  3. a függőben lévő ajánlatokat (offer1Id, offer2Id) automatikusan 'elutasitva'-ra váltja (201).
+### 7.5 BMW megvásárlása (201)
 POST {{baseUrl}}/purchases
 Authorization: Bearer {{buyer1Token}}
 Content-Type: {{contentType}}
 
 {
-  "ajanlat_id": {{offer1Id}},
   "auto_id": {{car1Id}},
   "fizetesmod": "atutalas",
   "megjegyzes": "Adásvételi szerződés aláírva, vételár utalva."
@@ -1065,17 +906,17 @@ Authorization: Bearer {{adminToken}}
 
 // Más felhasználó (1. vevő) próbálja törölni az Audi (car3Id) hirdetést -> 403.
 ### 8.1 Hirdetés törlése jogosulatlan felhasználóként (403)
-DELETE {{baseUrl}}/cars/{{car3Id}}
+POST {{baseUrl}}/cars/{{car3Id}}/delete
 Authorization: Bearer {{buyer1Token}}
 
 // Nem létező hirdetés törlése adminként -> 404.
 ### 8.2 Nem létező hirdetés törlése adminként (404)
-DELETE {{baseUrl}}/cars/999999
+POST {{baseUrl}}/cars/999999/delete
 Authorization: Bearer {{adminToken}}
 
 // Admin törli az el nem adott Audi hirdetést (car3Id) -> 204 No Content.
 ### 8.3 El nem adott hirdetés törlése adminként (204)
-DELETE {{baseUrl}}/cars/{{car3Id}}
+POST {{baseUrl}}/cars/{{car3Id}}/delete
 Authorization: Bearer {{adminToken}}
 
 // Létrehozunk egy ideiglenes felhasználót a fióktörlés és a token-érvénytelenítés teszteléséhez (201).
@@ -1106,12 +947,12 @@ Content-Type: {{contentType}}
 
 // Másik sima felhasználó próbálja törölni az ideiglenes fiókot -> 403.
 ### 8.6 Más fiókjának törlése sima felhasználóként - tiltott (403)
-DELETE {{baseUrl}}/users/{{tempUserId}}
+POST {{baseUrl}}/users/{{tempUserId}}/delete
 Authorization: Bearer {{buyer1Token}}
 
 // Az ideiglenes felhasználó törli a saját fiókját -> 204 No Content.
 ### 8.7 Saját fiók törlése (204)
-DELETE {{baseUrl}}/users/{{tempUserId}}
+POST {{baseUrl}}/users/{{tempUserId}}/delete
 Authorization: Bearer {{tempToken}}
 
 // Megpróbáljuk használni a már törölt fiók régi JWT tokenjét!

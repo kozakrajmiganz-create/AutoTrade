@@ -41,13 +41,6 @@ GET {{base}}/brands
 GET {{base}}/auth/me
 Authorization: Bearer {{token}}
 
-### Jelszó módosítása
-PUT {{base}}/auth/password
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "oldPassword": "Jelszo123", "newPassword": "UjJelszo123" }
-
 ### Hirdetés feladása
 POST {{base}}/cars
 Authorization: Bearer {{token}}
@@ -55,30 +48,16 @@ Content-Type: application/json
 
 { "brandId": 1, "model": "A4", "year": 2015, "price": 4500000, "mileage": 180000, "fuel": "dizel", "description": "Szép állapot" }
 
-### Saját hirdetés módosítása
-PUT {{base}}/cars/1
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "brandId": 1, "model": "A4", "year": 2015, "price": 4200000, "mileage": 180000, "fuel": "dizel", "description": "Árcsökkentés!" }
-
 ### Saját hirdetés törlése
-DELETE {{base}}/cars/1
+POST {{base}}/cars/1/delete
 Authorization: Bearer {{token}}
 
 ### Saját profil
 GET {{base}}/users/2
 Authorization: Bearer {{token}}
 
-### Saját profil módosítása
-PUT {{base}}/users/2
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "name": "Kiss Anna Mária", "email": "anna@pelda.hu" }
-
 ### Saját fiók törlése
-DELETE {{base}}/users/2
+POST {{base}}/users/2/delete
 Authorization: Bearer {{token}}
 
 ############ ADMIN ############

@@ -17,13 +17,10 @@ const call = (method, url, token, body) => {
 // [funkció, metódus, url, törzs]
 const loginRequired = [
   ['Saját adatok megtekintése', 'get', '/api/auth/me'],
-  ['Jelszó módosítása', 'put', '/api/auth/password', { oldPassword: 'x', newPassword: 'Jelszo1234' }],
   ['Hirdetés feladása', 'post', '/api/cars', validCar],
-  ['Hirdetés módosítása', 'put', `/api/cars/${otherCar.id}`, validCar],
-  ['Hirdetés törlése', 'delete', `/api/cars/${otherCar.id}`],
+  ['Hirdetés törlése', 'post', `/api/cars/${otherCar.id}/delete`],
   ['Profil megtekintése', 'get', `/api/users/${other.user.id}`],
-  ['Profil módosítása', 'put', `/api/users/${other.user.id}`, { name: 'X Y', email: 'xy@pelda.hu' }],
-  ['Fiók törlése', 'delete', `/api/users/${other.user.id}`],
+  ['Fiók törlése', 'post', `/api/users/${other.user.id}/delete`],
   ['Felhasználók listája', 'get', '/api/users'],
   ['Új márka', 'post', '/api/brands', { name: 'Lada' }],
 ];
@@ -35,12 +32,10 @@ for (const [name, method, url, body] of loginRequired) {
 }
 
 const adminOnly = [
-  ['Bármely hirdetés módosítása', 'put', `/api/cars/${otherCar.id}`, validCar],
-  ['Bármely hirdetés törlése', 'delete', `/api/cars/${otherCar.id}`],
+  ['Bármely hirdetés törlése', 'post', `/api/cars/${otherCar.id}/delete`],
   ['Felhasználók adatainak megtekintése', 'get', '/api/users'],
   ['Más felhasználó megtekintése', 'get', `/api/users/${other.user.id}`],
-  ['Felhasználó adatainak módosítása', 'put', `/api/users/${other.user.id}`, { name: 'X Y', email: 'xy@pelda.hu' }],
-  ['Felhasználó törlése', 'delete', `/api/users/${other.user.id}`],
+  ['Felhasználó törlése', 'post', `/api/users/${other.user.id}/delete`],
   ['Új márka felvétele', 'post', '/api/brands', { name: 'Lada' }],
 ];
 

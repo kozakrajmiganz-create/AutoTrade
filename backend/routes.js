@@ -30,13 +30,10 @@ router.get('/models', modelController.listAll);             // Összes modell le
 
 // --- Bejelentkezett felhasználó (Admin is) ---
 router.get('/auth/me', authenticate, authController.me);                   // Saját adatok
-router.put('/auth/password', authenticate, authController.changePassword); // Jelszó módosítása
 router.post('/cars', authenticate, carController.create);                  // Hirdetés feladása
-router.put('/cars/:id', authenticate, carController.update);               // Saját hirdetés (admin: bármely) módosítása
-router.delete('/cars/:id', authenticate, carController.remove);            // Saját hirdetés (admin: bármely) törlése
+router.post('/cars/:id/delete', authenticate, carController.remove);       // Saját hirdetés (admin: bármely) törlése
 router.get('/users/:id', authenticate, userController.getById);            // Saját profil (admin: bármely)
-router.put('/users/:id', authenticate, userController.update);             // Saját profil (admin: bármely) módosítása
-router.delete('/users/:id', authenticate, userController.remove);          // Saját fiók (admin: bármely) törlése
+router.post('/users/:id/delete', authenticate, userController.remove);     // Saját fiók (admin: bármely) törlése
 
 // --- Kiemelések (feltöltés), Ajánlatok, Vásárlások ---
 router.post('/topups', authenticate, topupController.create);              // Hirdetés kiemelése
@@ -44,7 +41,6 @@ router.get('/topups/my', authenticate, topupController.listMine);          // Sa
 router.post('/offers', authenticate, offerController.create);              // Vételi ajánlat küldése
 router.get('/offers/my', authenticate, offerController.listMine);          // Saját ajánlatok
 router.get('/cars/:id/offers', authenticate, offerController.listByCar);   // Hirdetésre érkezett ajánlatok
-router.patch('/offers/:id', authenticate, offerController.updateStatus);   // Ajánlat elfogadása / elutasítása / visszavonása
 router.post('/purchases', authenticate, purchaseController.create);        // Vásárlás rögzítése
 router.get('/purchases/my', authenticate, purchaseController.listMine);    // Saját vásárlások / eladások
 

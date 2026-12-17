@@ -67,24 +67,7 @@ test('Márkák és modellek: lekérdezés, 400/404, admin felvétel és dupliká
   assert.equal((await request(app).post('/api/models').set(auth(admin.token)).send({ marka_id: 99999, nev: 'X' })).status, 404);
 });
 
-test('Magyar profil módosítás és admin szerepkör módosítás', async () => {
-  const selfUpd = await request(app).put(`/api/users/${seller.user.id}`).set(auth(seller.token)).send({
-    nev: 'Kovács János Módosított',
-    varos: 'Győr',
-    szerepkor: 'admin',
-  });
-  assert.equal(selfUpd.status, 200);
-  assert.equal(selfUpd.body.varos, 'Győr');
-  assert.equal(selfUpd.body.szerepkor, 'user');
-
-  const admUpd = await request(app).put(`/api/users/${buyer2.user.id}`).set(auth(admin.token)).send({
-    varos: 'Debrecen',
-  });
-  assert.equal(admUpd.status, 200);
-  assert.equal(admUpd.body.varos, 'Debrecen');
-});
-
-test('Autóhirdetések magyar mezőkkel: létrehozás, duplikált alvázszám 409, szűrés, részleges frissítés', async () => {
+test('Autóhirdetések magyar mezőkkel: létrehozás, duplikált alvázszám 409, szűrés', async () => {
   assert.equal((await request(app).post('/api/cars').set(auth(seller.token)).send({
     modell_id: 99999, uzemanyag: 'benzin', evjarat: 2020, ar: 5000000,
   })).status, 400);
@@ -129,13 +112,6 @@ test('Autóhirdetések magyar mezőkkel: létrehozás, duplikált alvázszám 40
   assert.equal(filtered.status, 200);
   assert.equal(filtered.body.length, 1);
   assert.equal(filtered.body[0].id, car2Id);
-
-  const upd = await request(app).put(`/api/cars/${car1Id}`).set(auth(seller.token)).send({
-    ar: 6250000,
-    leiras: 'Árcsökkentés!',
-  });
-  assert.equal(upd.status, 200);
-  assert.equal(upd.body.ar, 6250000);
 });
 
 test('Kiemelések (topups): jogosultság, befizetés és előresorolás', async () => {
@@ -182,26 +158,13 @@ test('Ajánlatok és vásárlás: versengő ajánlat elutasítása, eladott aut�
   assert.equal((await request(app).get(`/api/cars/${car2Id}/offers`).set(auth(buyer1.token))).status, 403);
   assert.equal((await request(app).get(`/api/cars/${car1Id}/offers`).set(auth(seller.token))).body.length, 2);
 
-  // Vevő nem fogadhatja el a saját ajánlatát
-  assert.equal((await request(app).patch(`/api/offers/${offer1Id}`).set(auth(buyer1.token)).send({ statusz: 'elfogadva' })).status, 403);
-
-  // Visszavonás
-  const wd = await request(app).patch(`/api/offers/${offer3Id}`).set(auth(buyer2.token)).send({ statusz: 'visszavonva' });
-  assert.equal(wd.status, 200);
-  assert.equal(wd.body.statusz, 'visszavonva');
-
-  // Elfogadás
-  const acc = await request(app).patch(`/api/offers/${offer1Id}`).set(auth(seller.token)).send({ statusz: 'elfogadva' });
-  assert.equal(acc.status, 200);
-  assert.equal(acc.body.statusz, 'elfogadva');
-
   // Más ajánlatával nem lehet vásárolni, saját autót sem
   assert.equal((await request(app).post('/api/purchases').set(auth(seller.token)).send({ auto_id: car1Id, fizetesmod: 'keszpenz' })).status, 400);
   assert.equal((await request(app).post('/api/purchases').set(auth(buyer2.token)).send({ ajanlat_id: offer1Id, auto_id: car1Id, fizetesmod: 'keszpenz' })).status, 400);
 
-  // Sikeres vásárlás elfogadott ajánlattal
+  // Sikeres közvetlen vásárlás
   const p1 = await request(app).post('/api/purchases').set(auth(buyer1.token)).send({
-    ajanlat_id: offer1Id, auto_id: car1Id, fizetesmod: 'atutalas', megjegyzes: 'Rendben',
+    auto_id: car1Id, fizetesmod: 'atutalas', megjegyzes: 'Rendben',
   });
   assert.equal(p1.status, 201);
 
