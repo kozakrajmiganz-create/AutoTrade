@@ -10,7 +10,10 @@ export const userController = {
         const result = await userService.response(name);
         return res.json(result);
     },
-    async users() {
+    async users(req, res) {
+        console.log("eljut contr")
         const result = await userService.getAllUsers();
+        console.log("vissza contr")
+        return res.json(result);
     }
 }

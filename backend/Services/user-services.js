@@ -11,12 +11,14 @@ export const userService = {
         return { users };
     },
     async getAllUsers() {
+        console.log("eljut serv")
         const users = await userRepository.getAllUsers();
         const userreturn = users.map(user => ({
             id: user.id,
-            name: user.nev
+            nev: user.nev
             // ide írd azokat a mezőket, amiket vissza szeretnél adni
         }));
+        console.log("vissza serv");
         return userreturn;
     }
 }
